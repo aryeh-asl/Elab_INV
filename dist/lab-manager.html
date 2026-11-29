@@ -191,6 +191,21 @@ td .muted,.muted{color:var(--muted)}
 .newstore{margin-top:8px;border:1px dashed color-mix(in srgb,var(--c-stores) 60%,var(--line));border-radius:8px;padding:10px;background:color-mix(in srgb,var(--c-stores) 6%,var(--surface));display:flex;flex-direction:column;gap:6px}
 .ns-row{display:grid;grid-template-columns:minmax(0,1fr) minmax(0,1.4fr);gap:10px}
 @media (max-width:820px){.ns-row{grid-template-columns:minmax(0,1fr)}}
+.ph{display:flex;gap:10px;align-items:center}
+.ph-img{width:112px;height:84px;flex:none;border:1px dashed var(--line);border-radius:8px;background:var(--surface-2);display:flex;align-items:center;justify-content:center;overflow:hidden;color:var(--faint);font-size:12.5px;text-align:center;padding:4px}
+.ph-img img{width:100%;height:100%;object-fit:cover;border-radius:6px}
+.ph-act{display:flex;flex-direction:column;gap:6px;align-items:flex-start}
+.ph-act label.busy{opacity:.5;pointer-events:none}
+.nm{display:flex;align-items:center;gap:10px;min-width:0}
+.thumb{position:relative;flex:none;width:var(--s);height:var(--s);padding:0;border:1px solid var(--line);border-radius:7px;overflow:hidden;background:var(--surface-2);cursor:zoom-in}
+.thumb img{width:100%;height:100%;object-fit:cover;display:block}
+.thumb span{position:absolute;bottom:1px;left:1px;background:rgba(0,0,0,.6);color:#fff;font-size:10px;font-weight:700;border-radius:4px;padding:0 4px;line-height:15px}
+.pv-grid{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:12px}
+.pv{margin:0;display:flex;flex-direction:column;gap:6px;min-width:0}
+.pv figcaption{font-size:13px;font-weight:600;color:var(--muted)}
+.pv img{width:100%;max-height:60vh;object-fit:contain;border-radius:8px;background:var(--surface-2);border:1px solid var(--line)}
+.pv-empty{aspect-ratio:4/3;max-width:100%;border:1px dashed var(--line);border-radius:8px;display:flex;align-items:center;justify-content:center;color:var(--faint)}
+@media (max-width:560px){.pv-grid{grid-template-columns:minmax(0,1fr)}}
 .stsel{display:flex;align-items:center;gap:6px;font-size:13px;color:var(--muted);font-weight:600}
 .stsel select{border:1px solid var(--line);border-radius:8px;padding:6px 8px;background:var(--surface-2);font-weight:500;color:var(--ink);max-width:220px}
 .banner.real-m{display:none;background:var(--ok-bg);color:var(--ok)}
@@ -516,8 +531,8 @@ const Store = {
   async init() {
     let claude = window.claude;
     const use = n => claude && claude.use ? claude.use(n).catch(() => null) : Promise.resolve(null);
-    const [db, user, dl] = await Promise.all([use('db'), use('user'), use('downloads')]);
-    ST.db = db; ST.user = user; ST.dl = dl;
+    const [db, user, dl, assets] = await Promise.all([use('db'), use('user'), use('downloads'), use('assets')]);
+    ST.db = db; ST.user = user; ST.dl = dl; ST.assets = assets;
     if (!db) { ST.local = true; ST.role = 'manager'; this.loadLocal(); ST.phase = 'ready'; render(); return; }
     ST.myId = user ? await user.id() : null;
     const canEdit = user ? await user.canEdit() : false;
@@ -610,7 +625,8 @@ function derive() {
   const openRep = {}, actLoan = {};
   for (const r of arr('repairs')) if (!['done', 'cancel'].includes(r.status)) openRep[r.equipId] = r;
   for (const l of arr('loans')) if (!has(l.returned)) actLoan[l.equipId] = l;
-  for (const e of arr('equip')) equip.set(e.id, { ...e, st: openRep[e.id] ? 'repair' : actLoan[e.id] ? 'loan' : 'free', rep: openRep[e.id], loan: actLoan[e.id] });
+  const faults = {}; for (const r of arr('req')) if (r.kind === 'fault' && r.status === 'pending') (faults[r.targetId] = faults[r.targetId] || []).push(r);
+  for (const e of arr('equip')) equip.set(e.id, { ...e, faults: faults[e.id] || [], st: openRep[e.id] ? 'repair' : actLoan[e.id] ? 'loan' : 'free', rep: openRep[e.id], loan: actLoan[e.id] });
   const loans = arr('loans').map(l => ({ ...l, st: has(l.returned) ? 'back' : (has(l.due) && l.due < t ? 'late' : 'out') }));
   const repairs = arr('repairs').map(r => ({ ...r, days: has(r.opened) ? Math.max(0, daysBetween(r.opened, has(r.closed) ? r.closed : t)) : '', grp: r.status === 'done' ? 'done' : r.status === 'cancel' ? 'cancel' : 'open' }));
   const orders = arr('orders').map(o => ({ ...o, st: has(o.recvDate) ? 'recv' : (has(o.eta) && o.eta < t ? 'late' : 'wait'), total: num(o.qty) * num(o.price) }));
@@ -668,7 +684,7 @@ const lbl = (pairs, k) => (pairs.find(p => p[0] === k) || [k, k || ''])[1];
 /* ---------- modules / nav ---------- */
 const MODS = {
   dash: { t: 'לוח בקרה', c: '--c-dash', sub: 'מה דורש טיפול היום' },
-  req: { t: 'בקשות', c: '--c-req', sub: 'בקשות השאלה וקבלת ציוד מחברי הצוות' },
+  req: { t: 'בקשות', c: '--c-req', sub: 'בקשות השאלה וקבלת ציוד, ודיווחי תקלות מחברי הצוות' },
   items: { t: 'ציוד מתכלה', c: '--c-items', sub: 'ציוד מתכלה במחסן: כמויות, מינימום ומצב' },
   shop: { t: 'רשימת קניות', c: '--c-shop', sub: 'נבנית אוטומטית מפריטים שצריך להזמין' },
   orders: { t: 'הזמנות', c: '--c-orders', sub: 'הזמנות רכש ומעקב אספקה' },
@@ -679,7 +695,7 @@ const MODS = {
   repairs: { t: 'תיקונים', c: '--c-repairs', sub: 'תקלות, טיפולים ועלויות' },
   bat: { t: 'סוללות', c: '--c-bat', sub: 'לוח החלפות ויומן' },
   settings: { t: 'הגדרות', c: '--c-settings', sub: 'הגדרות, ייצוא ונתונים' },
-  team: { t: 'המחסן', c: '--c-team', sub: 'מכשירים להשאלה וציוד מתכלה. כל בקשה נרשמת כאן ונשלחת במייל למנהל המעבדה.' },
+  team: { t: 'המחסן', c: '--c-team', sub: 'מכשירים להשאלה וציוד מתכלה, ודיווח על תקלה במכשיר. כל בקשה נרשמת כאן ונשלחת במייל למנהל המעבדה.' },
   mine: { t: 'הבקשות שלי', c: '--c-mine', sub: 'סטטוס ותגובות לבקשות ששלחת' },
 };
 const isTeam = () => ST.role === 'team' || ST.preview;
@@ -727,6 +743,38 @@ function dsBanner() {
   return `<div class="banner demo"><span><b>נתוני דמה.</b> ${isTeam() ? 'המערכת מציגה כרגע נתונים לדוגמה. בקשות שתשלח יירשמו בנתוני הדמה.' : 'מה שמוצג כאן הוא לדוגמה בלבד. נתוני האמת נשמרים בנפרד, וגם הצוות עובר איתך כשאתה מחליף.'}</span>${isTeam() ? '' : '<button class="btn sm" data-act="ds" data-v="real">מעבר לנתוני אמת</button>'}</div>`;
 }
 const LOGO = `<svg width="30" height="34" viewBox="0 0 30 34" aria-hidden="true"><rect x="2" y="2" width="7" height="6" rx="1.5" fill="var(--c-items)"/><rect x="11.5" y="2" width="7" height="6" rx="1.5" fill="var(--c-loans)"/><rect x="21" y="2" width="7" height="6" rx="1.5" fill="var(--c-repairs)"/><path d="M3 8h5v19a2.5 2.5 0 0 1-5 0z M12.5 8h5v19a2.5 2.5 0 0 1-5 0z M22 8h5v19a2.5 2.5 0 0 1-5 0z" fill="none" stroke="var(--muted)" stroke-width="1.4"/><path d="M3.7 19h3.6v8a1.8 1.8 0 0 1-3.6 0z" fill="var(--c-items)" opacity=".45"/><path d="M13.2 14h3.6v13a1.8 1.8 0 0 1-3.6 0z" fill="var(--c-loans)" opacity=".45"/><path d="M22.7 22h3.6v5a1.8 1.8 0 0 1-3.6 0z" fill="var(--c-repairs)" opacity=".45"/></svg>`;
+/* ---------- device photos ----------
+   With db: the image goes to the artifact's file storage (assets) and the device keeps its id.
+   Local mode: a smaller JPEG is kept inline as a data: URL. */
+const photoSrc = v => !v ? '' : String(v).startsWith('data:') ? String(v) : /^[0-9a-f]{32}$/.test(v) ? '/_blob/' + v : '';
+const canPhoto = () => ST.local || !!ST.assets;
+async function shrinkImage(file, maxSide, quality) {
+  const bmp = await createImageBitmap(file);
+  const k = Math.min(1, maxSide / Math.max(bmp.width, bmp.height));
+  const c = document.createElement('canvas'); c.width = Math.round(bmp.width * k); c.height = Math.round(bmp.height * k);
+  const g = c.getContext('2d'); g.fillStyle = '#fff'; g.fillRect(0, 0, c.width, c.height); g.drawImage(bmp, 0, 0, c.width, c.height); bmp.close && bmp.close();
+  return await new Promise((res, rej) => c.toBlob(b => b ? res(b) : rej(new Error('encode')), 'image/jpeg', quality));
+}
+const blobToDataURL = b => new Promise((res, rej) => { const r = new FileReader(); r.onload = () => res(r.result); r.onerror = rej; r.readAsDataURL(b); });
+async function storePhoto(file) {
+  if (!/^image\//.test(file.type || '') && !/\.(jpe?g|png|webp|heic|heif|gif|bmp)$/i.test(file.name || '')) throw new Error('הקובץ שנבחר אינו תמונה.');
+  let blob;
+  try { blob = await shrinkImage(file, ST.local ? 1000 : 1600, ST.local ? 0.72 : 0.85); }
+  catch (e) { throw new Error('הדפדפן לא הצליח לקרוא את התמונה. נסה קובץ JPG או PNG.'); }
+  if (ST.local) return await blobToDataURL(blob);
+  try { const r = await ST.assets.upload(blob, { type: 'image/jpeg' }); return r.id; }
+  catch (e) { const c = e && e.code; throw new Error(c === 'quota_or_state' ? 'נגמר מקום האחסון של התמונות. מחק תמונות ישנות ונסה שוב.' : c === 'too_large' ? 'התמונה גדולה מדי.' : c === 'rate_limited' ? 'יותר מדי העלאות ברגע. נסה שוב בעוד כמה שניות.' : c === 'not_granted' ? 'אין לך הרשאה להעלות תמונות.' : 'העלאת התמונה נכשלה' + (c ? ' (' + c + ')' : '') + '.'); }
+}
+function dropPhoto(v) { if (v && !String(v).startsWith('data:') && ST.assets) ST.assets.delete(v).catch(() => { }); }
+function photoThumb(e, size = 40) {
+  const f = photoSrc(e.photoFront), b = photoSrc(e.photoBack); const src = f || b; if (!src) return '';
+  return `<button class="thumb" data-act="photos" data-id="${esc(e.id)}" style="--s:${size}px" title="תמונות המכשיר" aria-label="תמונות של ${esc(e.name)}"><img src="${esc(src)}" alt="" loading="lazy">${f && b ? '<span>2</span>' : ''}</button>`;
+}
+function openPhotos(id) {
+  const e = S.equip.get(id); if (!e) return; const back = modalState;
+  const pic = (v, l) => { const src = photoSrc(v); return `<figure class="pv"><figcaption>${l}</figcaption>${src ? `<img src="${esc(src)}" alt="${esc(e.name)}, ${l}">` : '<div class="pv-empty">אין תמונה</div>'}</figure>`; };
+  openModal({ title: e.name, color: '--c-equip', body: `<p class="muted" style="margin:0 0 10px">מק״ט <bdi dir="ltr">${esc(e.code || '—')}</bdi> · מס״ד <bdi dir="ltr">${esc(e.serial || '—')}</bdi> · מחסן <bdi dir="ltr">${esc(storeCode(e.storeId))}</bdi></p><div class="pv-grid">${pic(e.photoFront, 'קדימה')}${pic(e.photoBack, 'אחורה')}</div>`, foot: `<button class="btn" data-act="m-close">סגירה</button>` });
+}
 const ICON_SEARCH = `<svg width="15" height="15" viewBox="0 0 16 16" aria-hidden="true"><circle cx="7" cy="7" r="5" fill="none" stroke="currentColor" stroke-width="1.6"/><path d="M11 11l3.5 3.5" stroke="currentColor" stroke-width="1.6" stroke-linecap="round"/></svg>`;
 function vhead(extra = '') { const m = MODS[ST.view]; return `<header class="vhead"><div><h1><span class="cap" style="--mc:var(${m.c})"></span>${esc(m.t)}</h1><p>${esc(m.sub)}</p></div><div class="actions">${extra}</div></header>`; }
 
@@ -840,10 +888,10 @@ const TABLES = {
     const d = derive(); return {
       col: 'equip', storeFilter: 1, useFilter: 1, filters: [['free', 'זמין'], ['loan', 'מושאל'], ['repair', 'בתיקון']], empty: 'אין עדיין מכשירים. הוסף מכשיר ראשון בכפתור ״מכשיר חדש״.',
       rows: [...d.equip.values()].map(r => ({ ...r, _st: r.st })).sort((a, b) => String(a.name).localeCompare(String(b.name), 'he', { numeric: true }) || String(a.serial).localeCompare(String(b.serial), 'he', { numeric: true })),
-      cols: [{ label: 'שם', get: r => r.name }, { label: 'מק״ט', t: 'code', get: r => r.code }, { label: 'מס״ד', t: 'code', get: r => r.serial }, { label: 'סוג', get: r => r.type }, { label: 'יצרן', get: r => r.maker }, { label: 'דגם', get: r => r.model },
+      cols: [{ label: 'שם', get: r => r.name, html: r => `<div class="nm">${photoThumb(r, 36)}<span>${esc(r.name)}</span></div>` }, { label: 'מק״ט', t: 'code', get: r => r.code }, { label: 'מס״ד', t: 'code', get: r => r.serial }, { label: 'סוג', get: r => r.type }, { label: 'יצרן', get: r => r.maker }, { label: 'דגם', get: r => r.model },
         { label: 'ייעוד', get: r => lbl(USE_T, r.use) || 'לא הוגדר', html: usePill }, { label: 'השאלה', get: r => lbl(LOANABLE_T, r.loanable) || 'לא הוגדר', html: loanPill },
         { label: 'מחסן', t: 'code', get: r => storeCode(r.storeId) }, { label: 'מיקום בחדר', get: r => r.loc }, { label: 'תאריך רכישה', t: 'd', get: r => r.buyDate }, { label: 'אחריות עד', t: 'd', get: r => r.warranty, html: r => r.warranty ? `<span class="${r.warranty < today() ? 'muted' : ''}">${fmtD(r.warranty)}</span>` : '' },
-        { label: 'סטטוס', get: r => EQ_ST[r.st][1], html: r => pill(...EQ_ST[r.st]) + (r.loan ? `<div class="muted" style="font-size:12.5px">${esc(r.loan.borrower || '')}</div>` : '') }],
+        { label: 'סטטוס', get: r => EQ_ST[r.st][1], html: r => pill(...EQ_ST[r.st]) + (r.faults.length ? ' ' + pill('warn', 'דווחה תקלה') : '') + (r.loan ? `<div class="muted" style="font-size:12.5px">${esc(r.loan.borrower || '')}</div>` : '') }],
       extraSearch: r => r.loan ? r.loan.borrower || '' : '',
       actions: r => r.st === 'free' && canLoan(r) ? B('eq-loan', r.id, 'השאלה') : r.st === 'loan' ? B('loan-back', r.loan.id, 'החזרה', 'primary') : '',
     };
@@ -892,11 +940,11 @@ const TABLES = {
       col: 'req', rowAct: 'req-view', filters: Object.entries(REQ_ST).map(([k, v]) => [k, v[1]]), empty: 'אין עדיין בקשות. חברי צוות מגישים בקשות ממסך הצוות שלהם.',
       rows: d.req.map(r => ({ ...r, _st: r.status })).sort((a, b) => (a.status !== 'pending') - (b.status !== 'pending') || String(b.created).localeCompare(String(a.created))),
       cols: [{ label: 'מס׳', t: 'code', get: r => r.no || '' }, { label: 'נשלחה', t: 'd', get: r => String(r.created || '').slice(0, 10) }, { label: 'מבקש', get: r => r.name, html: r => `${esc(r.name)}${r.uid && r.uid !== 'local' && r.uid !== 'sample' ? `<div class="muted" style="font-size:12.5px" data-uid="${esc(r.uid)}"></div>` : ''}` },
-        { label: 'טלפון', get: r => r.phone, html: r => `<span dir="ltr" style="white-space:nowrap">${esc(r.phone || '')}</span>` }, { label: 'מייל', get: r => r.email, html: r => `<span dir="ltr">${esc(r.email || '')}</span>` }, { label: 'סוג', get: r => r.kind === 'equip' ? 'השאלת מכשיר' : 'ציוד מתכלה' },
+        { label: 'טלפון', get: r => r.phone, html: r => `<span dir="ltr" style="white-space:nowrap">${esc(r.phone || '')}</span>` }, { label: 'מייל', get: r => r.email, html: r => `<span dir="ltr">${esc(r.email || '')}</span>` }, { label: 'סוג', get: r => KIND_L[r.kind] || '' },
         { label: 'מה', get: r => reqWhat(r) },
-        { label: 'כמות / החזרה', get: r => r.kind === 'equip' ? 'עד ' + fmtD(r.due) : fmtN(r.qty) + ' ' + ((S.items.get(r.targetId) || {}).unit || '') },
-        { label: 'מטרה', get: r => r.purpose }, { label: 'סטטוס', get: r => REQ_ST[r.status][1], html: r => pill(...REQ_ST[r.status]) }, { label: 'תגובה', get: r => r.reply }],
-      actions: r => r.status === 'pending' ? B('req-ok', r.id, 'אישור', 'primary') + B('req-no', r.id, 'דחייה') : '',
+        { label: 'פרטים', get: r => r.kind === 'fault' ? lbl(SEV_T, r.sev) : r.kind === 'equip' ? 'עד ' + fmtD(r.due) : fmtN(r.qty) + ' ' + ((S.items.get(r.targetId) || {}).unit || '') },
+        { label: 'מטרה / תיאור', get: r => r.kind === 'fault' ? r.desc : r.purpose }, { label: 'סטטוס', get: r => reqSt(r)[1], html: r => pill(...reqSt(r)) }, { label: 'תגובה', get: r => r.reply }],
+      actions: r => r.status !== 'pending' ? '' : r.kind === 'fault' ? B('req-ok', r.id, 'פתיחת תיקון', 'primary') + B('req-no', r.id, 'סגירה') : B('req-ok', r.id, 'אישור', 'primary') + B('req-no', r.id, 'דחייה'),
     };
   },
 };
@@ -938,7 +986,7 @@ function dashData() {
 function ledeParts(x) {
   const p = [];
   const n = (c, one, many) => c === 1 ? one : `${c} ${many}`;
-  if (x.pend.length) p.push(n(x.pend.length, 'בקשה אחת ממתינה לאישור', 'בקשות ממתינות לאישור'));
+  { const nf = x.pend.filter(r => r.kind === 'fault').length, nr = x.pend.length - nf; if (nr) p.push(n(nr, 'בקשה אחת ממתינה לאישור', 'בקשות ממתינות לאישור')); if (nf) p.push(n(nf, 'דיווח תקלה חדש', 'דיווחי תקלה חדשים')); }
   const out = x.toOrder.filter(i => i.st === 'out').length;
   if (x.toOrder.length) p.push(n(x.toOrder.length, 'פריט אחד צריך הזמנה', 'פריטים צריכים הזמנה') + (out ? ` (${out === 1 ? 'אחד מהם אזל' : out + ' מהם אזלו'})` : ''));
   if (x.lateLoans.length) p.push(n(x.lateLoans.length, 'השאלה אחת באיחור', 'השאלות באיחור'));
@@ -962,7 +1010,7 @@ function viewDash() {
     (emptyReal ? `<section class="panel"><div class="panel-b" style="display:flex;gap:12px;align-items:center;justify-content:space-between;flex-wrap:wrap"><div><b>נתוני האמת עדיין ריקים.</b> <span class="muted">התחל ברשימת המחסן: הוסף מכשירים וציוד מתכלה. נתוני הדמה נשארים זמינים בכפתור ״נתוני דמה״.</span></div><div class="actions"><button class="btn primary" style="--mc:var(--c-equip)" data-act="new" data-col="equip">מכשיר חדש</button><button class="btn primary" style="--mc:var(--c-items)" data-act="new" data-col="items">פריט מתכלה חדש</button></div></div></section>` : '') +
     `<p class="lede">${lede}</p>
     <div class="grid2">
-    ${P('בקשות ממתינות', '--c-req', 'req', x.pend.length, li(x.pend, r => rowLi('req-view', 'req', r.id, (r.kind === 'equip' ? equipLabel(r.targetId) : itemName(r.targetId)), `${r.no ? r.no + ' · ' : ''}${r.name || ''} · ${r.kind === 'equip' ? 'השאלה עד ' + fmtD(r.due) : 'קבלה של ' + fmtN(r.qty)}`, pill('warn', 'ממתינה')), 'אין בקשות שממתינות לך.'))}
+    ${P('בקשות ודיווחים ממתינים', '--c-req', 'req', x.pend.length, li(x.pend, r => rowLi('req-view', 'req', r.id, (isDev(r) ? equipLabel(r.targetId) : itemName(r.targetId)), `${r.no ? r.no + ' · ' : ''}${r.name || ''} · ${r.kind === 'fault' ? 'תקלה: ' + lbl(SEV_T, r.sev) : reqDetail(r)}`, pill(...reqSt(r))), 'אין בקשות או דיווחים שממתינים לך.'))}
     ${P('פריטים להזמנה', '--c-shop', 'shop', x.toOrder.length, li(x.toOrder, i => rowLi('edit', 'items', i.id, i.name, `${i.sku} · במלאי ${fmtN(i.qty)} ${i.unit || ''} · מומלץ להזמין ${fmtN(i.suggest)}`, pill(...ITEM_ST[i.st])), 'כל הפריטים מעל המינימום.'))}
     ${P('השאלות באיחור', '--c-loans', 'loans', x.lateLoans.length, li(x.lateLoans, l => rowLi('edit', 'loans', l.id, equipLabel(l.equipId), `${l.borrower || ''} · היה אמור לחזור ב־${fmtD(l.due)} (לפני ${daysBetween(l.due, d.t)} ימים)`, pill('bad', 'באיחור')), 'אין השאלות באיחור.'))}
     ${P('סוללות להחלפה', '--c-bat', 'bat', x.bats.length, li(x.bats, s => rowLi('bat-do', 'batsched', s.id, equipLabel(s.equipId), `${itemName(s.itemId)} × ${fmtN(s.qty)} · ${s.left < 0 ? 'באיחור של ' + (-s.left) + ' ימים' : s.left === 0 ? 'היום' : 'בעוד ' + s.left + ' ימים'} (${fmtD(s.next)})`, pill(...BAT_ST[s.st])), `אין החלפות ב־${d.soon} הימים הקרובים.`))}
@@ -1022,18 +1070,18 @@ function viewTeam() {
     body = rows.length ? `<div class="tscroll"><table><thead><tr><th>פריט</th><th>מק״ט</th><th>מחסן</th><th>קטגוריה</th><th>מיקום בחדר</th><th class="n">זמין</th><th>מצב</th><th></th></tr></thead><tbody>${rows.map(i => `<tr data-act="${canRequest() && i.qty > 0 ? 'ask-item' : ''}" data-id="${esc(i.id)}"><td><b>${esc(i.name)}</b></td><td class="mono"><bdi dir="ltr">${esc(i.sku)}</bdi></td><td class="mono"><bdi dir="ltr">${esc(storeCode(i.storeId))}</bdi></td><td>${esc(i.cat || '')}</td><td>${esc(i.loc || '')}</td><td class="n">${fmtN(Math.max(i.qty, 0))} ${esc(i.unit || '')}</td><td>${pill(...(i.qty <= 0 ? ITEMT.out : ITEMT[i.st]))}</td><td class="act"><button class="btn sm primary" data-act="ask-item" data-id="${esc(i.id)}" ${!canRequest() || i.qty <= 0 ? 'disabled' : ''}>בקשה לקבלה</button></td></tr>`).join('')}</tbody></table></div>` : `<div class="empty-t">${d.items.size ? 'לא נמצא ציוד מתכלה.' : 'אין עדיין ציוד מתכלה במחסן.'}</div>`;
   } else {
     const rows = [...d.equip.values()].filter(inStore).filter(inUse).filter(e => !q || [e.name, e.code, e.serial, e.type, e.loc, e.model].join(' ').toLowerCase().includes(q)).sort((a, b) => String(a.name).localeCompare(String(b.name), 'he') || String(a.serial).localeCompare(String(b.serial), 'he', { numeric: true }));
-    body = rows.length ? `<div class="tscroll"><table><thead><tr><th>מכשיר</th><th>מק״ט</th><th>מס״ד</th><th>ייעוד</th><th>מחסן</th><th>מיקום בחדר</th><th>מצב</th><th></th></tr></thead><tbody>${rows.sort((a, b) => canLoan(b) - canLoan(a)).map(e => `<tr data-act="${canRequest() && e.st === 'free' && canLoan(e) ? 'ask-equip' : ''}" data-id="${esc(e.id)}"><td><b>${esc(e.name)}</b>${e.maker || e.model ? `<div class="muted" style="font-size:12.5px">${esc([e.maker, e.model].filter(Boolean).join(' '))}</div>` : ''}</td><td class="mono"><bdi dir="ltr">${esc(e.code || '')}</bdi></td><td class="mono"><bdi dir="ltr">${esc(e.serial || '')}</bdi></td><td>${usePill(e)}</td><td class="mono"><bdi dir="ltr">${esc(storeCode(e.storeId))}</bdi></td><td>${esc(e.loc || '')}</td><td>${!canLoan(e) ? pill('nt', 'נשאר במקומו') + (e.st === 'repair' ? ' ' + pill('bad', 'בתיקון') : '') : pill(...EQ_ST[e.st])}${canLoan(e) && e.st === 'loan' && e.loan.due ? `<div class="muted" style="font-size:12.5px">צפוי לחזור ${fmtD(e.loan.due)}</div>` : ''}</td><td class="act"><button class="btn sm primary" data-act="ask-equip" data-id="${esc(e.id)}" ${!canRequest() || e.st !== 'free' || !canLoan(e) ? 'disabled' : ''} ${!canLoan(e) ? 'title="המכשיר נשאר במקומו ולא מושאל"' : ''}>בקשת השאלה</button></td></tr>`).join('')}</tbody></table></div>` : `<div class="empty-t">${d.equip.size ? 'לא נמצאו מכשירים.' : 'אין עדיין מכשירים במחסן.'}</div>`;
+    body = rows.length ? `<div class="tscroll"><table><thead><tr><th>מכשיר</th><th>מק״ט</th><th>מס״ד</th><th>ייעוד</th><th>מחסן</th><th>מיקום בחדר</th><th>מצב</th><th></th></tr></thead><tbody>${rows.sort((a, b) => canLoan(b) - canLoan(a)).map(e => `<tr data-act="${canRequest() && e.st === 'free' && canLoan(e) ? 'ask-equip' : ''}" data-id="${esc(e.id)}"><td><div class="nm">${photoThumb(e, 40)}<div><b>${esc(e.name)}</b>${e.maker || e.model ? `<div class="muted" style="font-size:12.5px">${esc([e.maker, e.model].filter(Boolean).join(' '))}</div>` : ''}</div></div></td><td class="mono"><bdi dir="ltr">${esc(e.code || '')}</bdi></td><td class="mono"><bdi dir="ltr">${esc(e.serial || '')}</bdi></td><td>${usePill(e)}</td><td class="mono"><bdi dir="ltr">${esc(storeCode(e.storeId))}</bdi></td><td>${esc(e.loc || '')}</td><td>${!canLoan(e) ? pill('nt', 'נשאר במקומו') + (e.st === 'repair' ? ' ' + pill('bad', 'בתיקון') : '') : pill(...EQ_ST[e.st])}${e.faults.length ? ' ' + pill('warn', 'דווחה תקלה') : ''}${canLoan(e) && e.st === 'loan' && e.loan.due ? `<div class="muted" style="font-size:12.5px">צפוי לחזור ${fmtD(e.loan.due)}</div>` : ''}</td><td class="act"><button class="btn sm primary" data-act="ask-equip" data-id="${esc(e.id)}" ${!canRequest() || e.st !== 'free' || !canLoan(e) ? 'disabled' : ''} ${!canLoan(e) ? 'title="המכשיר נשאר במקומו ולא מושאל"' : ''}>בקשת השאלה</button> <button class="btn sm" data-act="fault" data-id="${esc(e.id)}" ${!canRequest() ? 'disabled' : ''}>דיווח תקלה</button></td></tr>`).join('')}</tbody></table></div>` : `<div class="empty-t">${d.equip.size ? 'לא נמצאו מכשירים.' : 'אין עדיין מכשירים במחסן.'}</div>`;
   }
   const ne = d.equip.size, ni = d.items.size;
   return vhead() + reqBlockedNote() + mailNote + `<section class="panel"><div class="tbar"><div class="seg" role="group" aria-label="מה להציג"><button data-act="seg" data-v="equip" aria-pressed="${ts.seg === 'equip'}">מכשירים <span class="count">${ne}</span></button><button data-act="seg" data-v="items" aria-pressed="${ts.seg === 'items'}">ציוד מתכלה <span class="count">${ni}</span></button></div><label class="search"><input id="q-team" type="search" placeholder="${ts.seg === 'equip' ? 'חיפוש לפי שם, מק״ט או מס״ד…' : 'חיפוש לפי שם או מק״ט…'}" value="${esc(ts.q)}" data-inp="q" data-k="team" aria-label="חיפוש">${ICON_SEARCH}</label>${S.stores.size > 1 ? storeSelect('st-team') : ''}${ts.seg === 'equip' ? useSelect('us-team') : ''}</div>${body}</section>`;
 }
 function viewMine() {
   const rs = myReqs();
-  return vhead(`<button class="btn" data-act="nav" data-v="team">בקשה חדשה</button>`) + reqBlockedNote() + (rs.length ? `<div class="cards">${rs.map(r => `<article class="rcard"><div class="top"><div><b>${esc(r.kind === 'equip' ? equipLabel(r.targetId) : itemLabel(r.targetId))}</b><div class="muted" style="font-size:13px">${r.no ? esc(r.no) + ' · ' : ''}${r.kind === 'equip' ? 'השאלה עד ' + fmtD(r.due) : 'קבלה של ' + fmtN(r.qty) + ' ' + esc((S.items.get(r.targetId) || {}).unit || '')} · נשלחה ${fmtD(String(r.created).slice(0, 10))}</div></div>${pill(...REQ_ST[r.status])}</div>
-    ${r.purpose ? `<div style="font-size:14px">${esc(r.purpose)}</div>` : ''}
+  return vhead(`<button class="btn" data-act="nav" data-v="team">בקשה חדשה</button>`) + reqBlockedNote() + (rs.length ? `<div class="cards">${rs.map(r => `<article class="rcard"><div class="top"><div><b>${esc(isDev(r) ? equipLabel(r.targetId) : itemLabel(r.targetId))}</b><div class="muted" style="font-size:13px">${r.no ? esc(r.no) + ' · ' : ''}${r.kind === 'fault' ? 'דיווח תקלה · ' + esc(lbl(SEV_T, r.sev)) : esc(reqDetail(r))} · נשלח ${fmtD(String(r.created).slice(0, 10))}</div></div>${pill(...reqSt(r))}</div>
+    ${r.kind === 'fault' ? `<div style="font-size:14px">${esc(r.desc || '')}</div>` : r.purpose ? `<div style="font-size:14px">${esc(r.purpose)}</div>` : ''}
     ${r.reply ? `<div class="reply"><span class="muted">תגובת המנהל: </span>${esc(r.reply)}</div>` : ''}
     ${r.status === 'approved' && r.kind === 'item' && has(r.approvedQty) && num(r.approvedQty) !== num(r.qty) ? `<div class="muted" style="font-size:13px">אושרה כמות של ${fmtN(r.approvedQty)}</div>` : ''}
-    ${r.status === 'pending' ? `<div><button class="btn sm danger" data-act="req-cancel" data-id="${esc(r.id)}">ביטול הבקשה</button></div>` : ''}</article>`).join('')}</div>` : `<section class="panel"><div class="empty-t">עוד לא שלחת בקשות. בחר מכשיר או ציוד מתכלה במסך ״המחסן״ ולחץ על הבקשה המתאימה.</div></section>`);
+    ${r.status === 'pending' ? `<div><button class="btn sm danger" data-act="req-cancel" data-id="${esc(r.id)}">${r.kind === 'fault' ? 'ביטול הדיווח' : 'ביטול הבקשה'}</button></div>` : ''}</article>`).join('')}</div>` : `<section class="panel"><div class="empty-t">עוד לא שלחת בקשות. בחר מכשיר או ציוד מתכלה במסך ״המחסן״ ולחץ על הבקשה המתאימה.</div></section>`);
 }
 
 /* ---------- modal + forms ---------- */
@@ -1047,7 +1095,7 @@ function openModal({ title, color = MODS[ST.view] ? MODS[ST.view].c : '--c-dash'
   const first = ov.querySelector('input:not([type=hidden]),select,textarea'); if (first) first.focus({ preventScroll: true });
   return ov;
 }
-function closeModal() { const o = $('#overlay'); if (o) o.remove(); modalState = null; }
+function closeModal() { const o = $('#overlay'); if (o) o.remove(); if (modalState && modalState.uploads) modalState.uploads.forEach(dropPhoto); modalState = null; }
 document.addEventListener('keydown', e => { if (e.key === 'Escape' && $('#overlay')) closeModal(); });
 
 const optsItems = () => [...S.items.values()].sort((a, b) => String(a.sku).localeCompare(String(b.sku), 'he', { numeric: true }) || cmpCode(storeCode(a.storeId), storeCode(b.storeId))).map(i => [i.id, itemLabel(i.id)]);
@@ -1107,7 +1155,9 @@ const FORMS = {
       { k: 'name', l: 'שם המכשיר', req: 1, full: 1 },
       { k: 'use', l: 'ייעוד', type: 'select', opts: () => USE_T, req: 1 }, { k: 'loanable', l: 'השאלה', type: 'select', opts: () => LOANABLE_T, req: 1, hint: 'מכשיר שנשאר במקומו לא יוצע לצוות להשאלה' }, { k: 'code', l: 'מק״ט', req: 1, hint: 'מספר הקטלוג. כמה יחידות מאותו דגם יכולות לחלוק מק״ט.' }, { k: 'serial', l: 'מס״ד (מספר סידורי)', req: 1, hint: 'ייחודי לכל יחידה' },
       { k: 'type', l: 'סוג', list: 'etype' }, { k: 'maker', l: 'יצרן', list: 'maker' }, { k: 'model', l: 'דגם' },
-      { k: 'buyDate', l: 'תאריך רכישה', type: 'date' }, { k: 'warranty', l: 'אחריות עד', type: 'date' }, { k: 'notes', l: 'הערות', type: 'textarea', full: 1 }],
+      { k: 'buyDate', l: 'תאריך רכישה', type: 'date' }, { k: 'warranty', l: 'אחריות עד', type: 'date' },
+      { k: 'photoFront', l: 'צילום מקדימה (לא חובה)', type: 'photo' }, { k: 'photoBack', l: 'צילום מאחורה (לא חובה)', type: 'photo' },
+      { k: 'notes', l: 'הערות', type: 'textarea', full: 1 }],
     defaults: () => ({ storeId: defStore() }),
     warn(v, id) { if (v.loanable !== 'no' || !id) return ''; const e = derive().equip.get(id); return e && e.loan ? `המכשיר מושאל כרגע ל${e.loan.borrower || 'מישהו'} (${e.loan.no}). ההשאלה הקיימת תישאר עד שיחזיר אותו.` : ''; },
     validate(v, id) { const e = {}; if (has(v.serial) && uniq('equip', 'serial', v.serial, id)) e.serial = 'המס״ד הזה כבר קיים. לכל יחידה יש מס״ד משלה.'; return e; },
@@ -1166,6 +1216,12 @@ function fieldHtml(fd, val, ro) {
       <div class="newstore" id="f-newstore-box" ${isNew ? '' : 'hidden'}><div class="ns-row"><div class="f" data-f="newStoreCode"><label for="f-newStoreCode">קוד החדר <span class="req">*</span></label><input id="f-newStoreCode" name="newStoreCode" dir="ltr" placeholder="1.1.7" inputmode="decimal" autocomplete="off"><span class="em" hidden></span></div>
       <div class="f" data-f="newStoreName"><label for="f-newStoreName">תיאור (לא חובה)</label><input id="f-newStoreName" name="newStoreName" placeholder="למשל: מחסן כימיקלים"></div></div><span class="hint">בניין.קומה.חדר. המחסן יתווסף לרשימת המחסנים יחד עם השמירה.</span></div>`;
   }
+  else if (fd.type === 'photo') {
+    const src = photoSrc(v);
+    inp = `<input type="hidden" id="${id}" name="${fd.k}" value="${esc(v)}"><div class="ph" data-ph="${fd.k}">
+      <div class="ph-img">${src ? `<img src="${esc(src)}" alt="${esc(fd.l)}">` : `<span>${canPhoto() ? 'אין תמונה' : 'העלאת תמונות לא זמינה כאן'}</span>`}</div>
+      <div class="ph-act">${canPhoto() ? `<label class="btn sm"><input type="file" accept="image/*" data-photo="${fd.k}" hidden>${src ? 'החלפה' : 'בחירת תמונה'}</label>${src ? `<button type="button" class="btn sm ghost" data-act="ph-clear" data-k="${fd.k}">הסרה</button>` : ''}` : ''}</div></div>`;
+  }
   else if (fd.type === 'textarea') inp = `<textarea id="${id}" name="${fd.k}">${esc(v)}</textarea>`;
   else inp = `<input id="${id}" name="${fd.k}" type="${fd.type || 'text'}" ${fd.step ? `step="${fd.step}"` : ''} value="${esc(v)}" ${fd.list ? `list="dl-${fd.list}"` : ''} ${fd.ro ? 'readonly' : ''} ${fd.type === 'tel' || fd.type === 'email' ? 'dir="ltr"' : ''} ${fd.type === 'number' ? 'inputmode="decimal"' : ''}>`;
   return `<div class="f ${fd.full ? 'full' : ''}" data-f="${fd.k}"><label for="${id}">${esc(fd.l)}${fd.req ? ' <span class="req">*</span>' : ''}</label>${inp}${fd.hint ? `<span class="hint">${esc(fd.hint)}</span>` : ''}<span class="em" hidden></span></div>`;
@@ -1218,6 +1274,8 @@ async function saveForm() {
   try {
     if (newStore) { const st = await Store.put('stores', newStore); v.storeId = st.id; toast(`נוסף מחסן ${st.code}`); }
     const saved = await Store.put(col, Object.assign({}, rec, v));
+    for (const k of ['photoFront', 'photoBack']) if (rec && rec[k] && rec[k] !== saved[k]) dropPhoto(rec[k]);
+    if (modalState) modalState.uploads = [];
     const after = modalState && modalState.after; closeModal(); toast(id ? 'השינויים נשמרו' : 'הרשומה נוספה');
     if (after) after(saved);
   } catch (e) { btn.disabled = false; btn.textContent = 'שמירה'; $('#m-err').innerHTML = `<div class="note bad">${esc(e.message)}</div>`; }
@@ -1231,13 +1289,19 @@ async function deleteRecord(btn) {
   const { col, id } = modalState; const F = FORMS[col];
   if (F.refs && F.refs(id)) { $('#m-err').innerHTML = `<div class="note bad">${esc(F.refsMsg)}</div>`; return; }
   armDanger(btn, 'לחץ שוב כדי למחוק', async () => {
-    try { await Store.del(col, id); closeModal(); toast('הרשומה נמחקה'); } catch (e) { $('#m-err').innerHTML = `<div class="note bad">${esc(e.message)}</div>`; }
+    try { const old = S[col].get(id) || {}; await Store.del(col, id); if (col === 'equip') { dropPhoto(old.photoFront); dropPhoto(old.photoBack); } closeModal(); toast('הרשומה נמחקה'); } catch (e) { $('#m-err').innerHTML = `<div class="note bad">${esc(e.message)}</div>`; }
   });
 }
 
 /* ---------- requests ---------- */
-const reqWhat = r => { if (r.kind === 'equip') { const e = S.equip.get(r.targetId); return e ? equipFull(e) : '(מכשיר שנמחק)'; } const i = S.items.get(r.targetId); return i ? `${i.name} (מק״ט ${i.sku}, מחסן ${storeCode(i.storeId)})` : '(פריט שנמחק)'; };
-const reqAmount = r => r.kind === 'equip' ? `השאלה עד ${fmtD(r.due)}` : `${fmtN(r.qty)} ${(S.items.get(r.targetId) || {}).unit || ''}`.trim();
+const SEV_T = [['down', 'המכשיר לא שמיש'], ['partial', 'עובד חלקית'], ['minor', 'בעיה קלה / הערה']];
+const isDev = r => r.kind === 'equip' || r.kind === 'fault';
+const KIND_L = { equip: 'השאלת מכשיר', item: 'ציוד מתכלה', fault: 'תקלה במכשיר' };
+/* status wording differs for fault reports: approved = repair opened, rejected = closed without repair */
+const reqSt = r => r.kind === 'fault' ? ({ pending: ['warn', 'דיווח חדש'], approved: ['ok', 'נפתח תיקון'], rejected: ['nt', 'נסגר בלי תיקון'], cancelled: ['nt', 'בוטל'] }[r.status] || REQ_ST[r.status]) : REQ_ST[r.status];
+const reqDetail = r => r.kind === 'fault' ? lbl(SEV_T, r.sev) : r.kind === 'equip' ? 'השאלה עד ' + fmtD(r.due) : 'קבלה של ' + fmtN(r.qty) + ' ' + ((S.items.get(r.targetId) || {}).unit || '');
+const reqWhat = r => { if (isDev(r)) { const e = S.equip.get(r.targetId); return e ? equipFull(e) : '(מכשיר שנמחק)'; } const i = S.items.get(r.targetId); return i ? `${i.name} (מק״ט ${i.sku}, מחסן ${storeCode(i.storeId)})` : '(פריט שנמחק)'; };
+const reqAmount = r => r.kind === 'fault' ? lbl(SEV_T, r.sev) : r.kind === 'equip' ? `השאלה עד ${fmtD(r.due)}` : `${fmtN(r.qty)} ${(S.items.get(r.targetId) || {}).unit || ''}`.trim();
 const mailHref = (to, subj, text) => `mailto:${to ? encodeURIComponent(to) : ''}?subject=${encodeURIComponent(subj)}&body=${encodeURIComponent(text)}`;
 function mailBlock(to, subj, text, label) {
   return `<div class="copyrow" style="margin-top:8px"><a class="btn primary" href="${esc(mailHref(to, subj, text))}" target="_blank" rel="noopener">${esc(label)}</a><code id="mail-to">${esc(to)}</code><button class="btn sm" data-act="copy" data-src="mail-to">העתקת כתובת</button><button class="btn sm" data-act="copy" data-src="mail-body">העתקת ההודעה</button></div>
@@ -1249,26 +1313,42 @@ function openReqView(id) {
   const d = derive(); let note = '';
   if (r.status === 'pending') {
     if (r.kind === 'equip') { const e = d.equip.get(r.targetId); if (!e) note = 'המכשיר כבר לא קיים במערכת.'; else if (!canLoan(e)) note = 'המכשיר מוגדר ״נשאר במקומו״, ולכן אי אפשר לאשר השאלה שלו.'; else if (e.st === 'repair') note = `המכשיר בתיקון (${e.rep.no}), ולכן אי אפשר לאשר עכשיו.`; else if (e.st === 'loan') note = `המכשיר מושאל כרגע ל${e.loan.borrower} עד ${fmtD(e.loan.due)}, ולכן אי אפשר לאשר עכשיו.`; }
+    else if (r.kind === 'fault') { const e = d.equip.get(r.targetId); if (!e) note = 'המכשיר כבר לא קיים במערכת.'; else if (e.rep) note = `למכשיר כבר יש תיקון פתוח (${e.rep.no}). אפשר לצרף אליו את הדיווח.`; }
     else { const i = d.items.get(r.targetId); if (!i) note = 'הפריט כבר לא קיים במערכת.'; else if (i.qty < num(r.qty)) note = `במחסן יש רק ${fmtN(i.qty)} ${i.unit || ''}. אפשר לאשר כמות קטנה יותר.`; }
   }
-  const body = `<dl class="kv">${r.no ? `<dt>מס׳ בקשה</dt><dd>${esc(r.no)}</dd>` : ''}<dt>סוג</dt><dd>${r.kind === 'equip' ? 'השאלת מכשיר' : 'קבלת ציוד מתכלה'}</dd><dt>${r.kind === 'equip' ? 'מכשיר' : 'פריט'}</dt><dd>${esc(reqWhat(r))}</dd>
-   <dt>${r.kind === 'equip' ? 'החזרה צפויה' : 'כמות'}</dt><dd>${r.kind === 'equip' ? fmtD(r.due) : esc(reqAmount(r))}</dd><dt>מבקש</dt><dd>${esc(r.name)} <span class="muted" ${r.uid && r.uid !== 'local' && r.uid !== 'sample' ? `data-uid="${esc(r.uid)}"` : ''}></span></dd><dt>טלפון</dt><dd dir="ltr" style="text-align:right">${esc(r.phone)}</dd>${r.email ? `<dt>מייל</dt><dd dir="ltr" style="text-align:right">${esc(r.email)}</dd>` : ''}
-   <dt>מטרה</dt><dd>${esc(r.purpose)}</dd><dt>נשלחה</dt><dd>${fmtD(String(r.created).slice(0, 10))}</dd><dt>סטטוס</dt><dd>${pill(...REQ_ST[r.status])}</dd>${r.reply ? `<dt>תגובה</dt><dd>${esc(r.reply)}</dd>` : ''}${r.linkId ? `<dt>נרשם כ</dt><dd>${r.kind === 'equip' ? 'השאלה ' + esc((S.loans.get(r.linkId) || {}).no || '') : 'משיכה מהמחסן'}</dd>` : ''}</dl>${note ? `<div class="note warn">${esc(note)}</div>` : ''}<div id="m-err"></div>`;
+  const body = `<dl class="kv">${r.no ? `<dt>מס׳</dt><dd>${esc(r.no)}</dd>` : ''}<dt>סוג</dt><dd>${r.kind === 'fault' ? 'דיווח על תקלה' : r.kind === 'equip' ? 'השאלת מכשיר' : 'קבלת ציוד מתכלה'}</dd><dt>${isDev(r) ? 'מכשיר' : 'פריט'}</dt><dd>${esc(reqWhat(r))}</dd>
+   <dt>${r.kind === 'fault' ? 'חומרה' : r.kind === 'equip' ? 'החזרה צפויה' : 'כמות'}</dt><dd>${r.kind === 'equip' ? fmtD(r.due) : esc(reqAmount(r))}</dd>${r.kind === 'fault' ? `<dt>תיאור התקלה</dt><dd>${esc(r.desc || '')}</dd>` : ''}<dt>מבקש</dt><dd>${esc(r.name)} <span class="muted" ${r.uid && r.uid !== 'local' && r.uid !== 'sample' ? `data-uid="${esc(r.uid)}"` : ''}></span></dd><dt>טלפון</dt><dd dir="ltr" style="text-align:right">${esc(r.phone)}</dd>${r.email ? `<dt>מייל</dt><dd dir="ltr" style="text-align:right">${esc(r.email)}</dd>` : ''}
+   ${r.kind === 'fault' ? '' : `<dt>מטרה</dt><dd>${esc(r.purpose)}</dd>`}<dt>נשלח</dt><dd>${fmtD(String(r.created).slice(0, 10))}</dd><dt>סטטוס</dt><dd>${pill(...reqSt(r))}</dd>${r.reply ? `<dt>תגובה</dt><dd>${esc(r.reply)}</dd>` : ''}${r.linkId ? `<dt>נרשם כ</dt><dd>${r.kind === 'fault' ? 'תיקון ' + esc((S.repairs.get(r.linkId) || {}).no || '') : r.kind === 'equip' ? 'השאלה ' + esc((S.loans.get(r.linkId) || {}).no || '') : 'משיכה מהמחסן'}</dd>` : ''}</dl>${note ? `<div class="note warn">${esc(note)}</div>` : ''}<div id="m-err"></div>`;
   const decided = r.status === 'approved' || r.status === 'rejected';
-  openModal({ title: 'בקשה' + (r.no ? ' ' + r.no : ''), color: '--c-req', body, foot: (r.status === 'pending' ? `<button class="btn primary" data-act="req-ok" data-id="${esc(id)}">אישור</button><button class="btn" data-act="req-no" data-id="${esc(id)}">דחייה</button>` : '') + (decided && r.email ? `<button class="btn" data-act="req-mail" data-id="${esc(id)}">מייל למבקש</button>` : '') + `<button class="btn" data-act="m-close">סגירה</button><span class="sp"></span><button class="btn danger" data-act="req-del" data-id="${esc(id)}">מחיקה</button>` });
+  openModal({ title: (r.kind === 'fault' ? 'דיווח תקלה' : 'בקשה') + (r.no ? ' ' + r.no : ''), color: r.kind === 'fault' ? '--c-repairs' : '--c-req', body, foot: (r.status === 'pending' ? `<button class="btn primary" data-act="req-ok" data-id="${esc(id)}">${r.kind === 'fault' ? 'פתיחת תיקון' : 'אישור'}</button><button class="btn" data-act="req-no" data-id="${esc(id)}">${r.kind === 'fault' ? 'סגירה בלי תיקון' : 'דחייה'}</button>` : '') + (decided && r.email ? `<button class="btn" data-act="req-mail" data-id="${esc(id)}">מייל למבקש</button>` : '') + `<button class="btn" data-act="m-close">סגירה</button><span class="sp"></span><button class="btn danger" data-act="req-del" data-id="${esc(id)}">מחיקה</button>` });
   modalState = { kind: 'req', id }; fillNames();
 }
 /* after the manager decides: a ready email back to the requester */
 function decisionDialog(r, line) {
-  const ok = r.status === 'approved';
-  const subj = `${r.no ? 'בקשה ' + r.no + ': ' : ''}${ok ? 'אושרה' : 'נדחתה'}`;
-  const text = [`שלום ${r.name},`, ``, `הבקשה שלך ${ok ? 'אושרה' : 'נדחתה'}.`, `${r.kind === 'equip' ? 'מכשיר' : 'פריט'}: ${reqWhat(r)}`, r.kind === 'equip' ? `החזרה עד: ${fmtD(r.due)}` : `כמות: ${fmtN(has(r.approvedQty) ? r.approvedQty : r.qty)} ${(S.items.get(r.targetId) || {}).unit || ''}`, r.reply ? `\n${r.reply}` : '', ``, `${settings().labName || 'מנהל המעבדה'}`].filter(x => x !== null).join('\n').replace(/\n{3,}/g, '\n\n');
-  openModal({ title: ok ? 'הבקשה אושרה' : 'הבקשה נדחתה', color: ok ? '--c-loans' : '--c-req', body: `<div class="note ${ok ? 'ok' : 'info'}">${esc(line)}</div>${r.email ? `<p style="margin:10px 0 0">עדכן את ${esc(r.name)} במייל:</p>${mailBlock(r.email, subj, text, 'פתיחת מייל למבקש')}` : `<p class="muted" style="margin:10px 0 0">בבקשה אין כתובת מייל. אפשר לעדכן את ${esc(r.name)} בטלפון <span dir="ltr">${esc(r.phone || '')}</span>.</p>`}`,
+  const ok = r.status === 'approved'; const F = r.kind === 'fault';
+  const rp = F && r.linkId ? S.repairs.get(r.linkId) : null;
+  const subj = F ? `${r.no ? 'דיווח תקלה ' + r.no + ': ' : ''}${ok ? 'נפתח תיקון' : 'הטיפול נסגר'}` : `${r.no ? 'בקשה ' + r.no + ': ' : ''}${ok ? 'אושרה' : 'נדחתה'}`;
+  const text = [`שלום ${r.name},`, ``, F ? (ok ? `תודה על הדיווח. נפתח תיקון${rp ? ' ' + rp.no : ''} למכשיר.` : 'תודה על הדיווח. הוא נסגר בלי פתיחת תיקון.') : `הבקשה שלך ${ok ? 'אושרה' : 'נדחתה'}.`, `${isDev(r) ? 'מכשיר' : 'פריט'}: ${reqWhat(r)}`, F ? `התקלה שדווחה: ${r.desc || ''}` : r.kind === 'equip' ? `החזרה עד: ${fmtD(r.due)}` : `כמות: ${fmtN(has(r.approvedQty) ? r.approvedQty : r.qty)} ${(S.items.get(r.targetId) || {}).unit || ''}`, r.reply ? `\n${r.reply}` : '', ``, `${settings().labName || 'מנהל המעבדה'}`].filter(x => x !== null).join('\n').replace(/\n{3,}/g, '\n\n');
+  openModal({ title: F ? (ok ? 'נפתח תיקון' : 'הדיווח נסגר') : ok ? 'הבקשה אושרה' : 'הבקשה נדחתה', color: F ? '--c-repairs' : ok ? '--c-loans' : '--c-req', body: `<div class="note ${ok ? 'ok' : 'info'}">${esc(line)}</div>${r.email ? `<p style="margin:10px 0 0">עדכן את ${esc(r.name)} במייל:</p>${mailBlock(r.email, subj, text, 'פתיחת מייל למבקש')}` : `<p class="muted" style="margin:10px 0 0">${F ? 'בדיווח' : 'בבקשה'} אין כתובת מייל. אפשר לעדכן את ${esc(r.name)} בטלפון <span dir="ltr">${esc(r.phone || '')}</span>.</p>`}`,
     foot: `<button class="btn" data-act="m-close">סגירה</button>` });
 }
 function approveReq(id) {
   const r = S.req.get(id); if (!r || r.status !== 'pending') { toast('הבקשה כבר טופלה', true); return; }
   const d = derive();
+  if (r.kind === 'fault') {
+    const e = d.equip.get(r.targetId); const open = e && e.rep;
+    openModal({ title: 'פתיחת תיקון מדיווח', color: '--c-repairs', body: `<p style="margin:0 0 10px">${esc(reqWhat(r))}</p>${!e ? '<div class="note bad">המכשיר כבר לא קיים.</div>' : ''}${open ? `<div class="note warn">למכשיר כבר יש תיקון פתוח: ${esc(open.no)} (${esc(lbl(REP_STATUS, open.status))}). אפשר לצרף אליו את הדיווח במקום לפתוח תיקון נוסף.</div>` : ''}
+      <form id="aform" class="form" novalidate><div class="f full"><label for="a-desc">תיאור התיקון</label><textarea id="a-desc">${esc((r.desc || '') + (r.no ? ` (דיווח ${r.no}, ${r.name})` : ''))}</textarea></div>
+      <div class="f"><label for="a-by">מבצע</label><select id="a-by">${REP_BY.map(([k, l]) => `<option value="${k}">${l}</option>`).join('')}</select></div><div class="f"><label for="a-tech">טכנאי / איש קשר</label><input id="a-tech"></div>
+      <div class="f full"><label for="a-reply">הודעה למדווח (לא חובה)</label><textarea id="a-reply"></textarea></div></form><div id="m-err"></div>`,
+      foot: `<button class="btn primary" id="a-go" ${!e ? 'disabled' : ''}>פתיחת תיקון חדש</button>${open ? `<button class="btn" id="a-attach">צירוף לתיקון ${esc(open.no)}</button>` : ''}<button class="btn" data-act="m-close">ביטול</button>` });
+    const finish = async rep => { const nr = Object.assign({}, r, { status: 'approved', reply: $('#a-reply').value.trim(), decidedAt: new Date().toISOString(), linkId: rep.id }); await Store.put('req', nr); decisionDialog(nr, `הדיווח מקושר לתיקון ${rep.no}. המכשיר מסומן ״בתיקון״ עד שהתיקון ייסגר.`); };
+    $('#a-go').onclick = async () => { const b = $('#a-go'); b.disabled = true; b.textContent = 'פותח…';
+      try { const rp = await Store.put('repairs', { no: nextNo('repairs', 'R-'), equipId: r.targetId, opened: today(), desc: $('#a-desc').value.trim() || r.desc || 'דיווח תקלה', by: $('#a-by').value, tech: $('#a-tech').value.trim(), status: 'open', closed: '', cost: '', notes: '', reqId: r.id }); await finish(rp); }
+      catch (er) { b.disabled = false; b.textContent = 'פתיחת תיקון חדש'; $('#m-err').innerHTML = `<div class="note bad">${esc(er.message)}</div>`; } };
+    if (open) $('#a-attach').onclick = async () => { try { const cur = S.repairs.get(open.id); await Store.put('repairs', Object.assign({}, cur, { notes: [cur.notes, `דיווח ${r.no || ''} (${r.name}): ${r.desc || ''}`].filter(Boolean).join('\n') })); await finish(cur); } catch (er) { $('#m-err').innerHTML = `<div class="note bad">${esc(er.message)}</div>`; } };
+    return;
+  }
   if (r.kind === 'equip') {
     const e = d.equip.get(r.targetId);
     const block = !e ? 'המכשיר כבר לא קיים.' : !canLoan(e) ? 'אי אפשר לאשר: המכשיר מוגדר ״נשאר במקומו״. אפשר לשנות זאת בכרטיס המכשיר.' : e.st === 'repair' ? `אי אפשר לאשר: המכשיר בתיקון (${e.rep.no}).` : e.st === 'loan' ? `אי אפשר לאשר: המכשיר מושאל ל${e.loan.borrower} עד ${fmtD(e.loan.due)}.` : '';
@@ -1305,9 +1385,10 @@ function approveReq(id) {
 }
 function rejectReq(id) {
   const r = S.req.get(id); if (!r || r.status !== 'pending') return;
-  openModal({ title: 'דחיית בקשה', color: '--c-req', body: `<p style="margin:0 0 10px">${esc(reqWhat(r))} · ${esc(r.name)}. הדחייה לא משנה דבר במחסן.</p><div class="f"><label for="r-reply">סיבה או הודעה למבקש</label><textarea id="r-reply"></textarea></div><div id="m-err"></div>`,
-    foot: `<button class="btn primary" id="r-go">דחיית הבקשה</button><button class="btn" data-act="m-close">ביטול</button>` });
-  $('#r-go').onclick = async () => { try { const nr = Object.assign({}, r, { status: 'rejected', reply: $('#r-reply').value.trim(), decidedAt: new Date().toISOString() }); await Store.put('req', nr); decisionDialog(nr, 'הבקשה סומנה כנדחתה. לא השתנה דבר במחסן.'); } catch (e) { $('#m-err').innerHTML = `<div class="note bad">${esc(e.message)}</div>`; } };
+  const F = r.kind === 'fault';
+  openModal({ title: F ? 'סגירת דיווח בלי תיקון' : 'דחיית בקשה', color: F ? '--c-repairs' : '--c-req', body: `<p style="margin:0 0 10px">${esc(reqWhat(r))} · ${esc(r.name)}. ${F ? 'לא ייפתח תיקון, והמכשיר נשאר במצבו.' : 'הדחייה לא משנה דבר במחסן.'}</p><div class="f"><label for="r-reply">${F ? 'הסבר למדווח, למשל: נבדק ותקין' : 'סיבה או הודעה למבקש'}</label><textarea id="r-reply"></textarea></div><div id="m-err"></div>`,
+    foot: `<button class="btn primary" id="r-go">${F ? 'סגירת הדיווח' : 'דחיית הבקשה'}</button><button class="btn" data-act="m-close">ביטול</button>` });
+  $('#r-go').onclick = async () => { try { const nr = Object.assign({}, r, { status: 'rejected', reply: $('#r-reply').value.trim(), decidedAt: new Date().toISOString() }); await Store.put('req', nr); decisionDialog(nr, F ? 'הדיווח נסגר בלי תיקון.' : 'הבקשה סומנה כנדחתה. לא השתנה דבר במחסן.'); } catch (e) { $('#m-err').innerHTML = `<div class="note bad">${esc(e.message)}</div>`; } };
 }
 function openAsk(kind, id) {
   if (!canRequest()) { toast(ST.reqWhy === 'view' ? 'יש לך הרשאת צפייה בלבד, ולכן אי אפשר להגיש בקשה.' : 'אי אפשר להגיש בקשה מהחשבון הזה.', true); return; }
@@ -1350,7 +1431,49 @@ function openAsk(kind, id) {
     }
   };
 }
+function openFault(id) {
+  if (!canRequest()) { toast(ST.reqWhy === 'view' ? 'יש לך הרשאת צפייה בלבד, ולכן אי אפשר לדווח מכאן.' : 'אי אפשר לדווח מהחשבון הזה.', true); return; }
+  const t = derive().equip.get(id); if (!t) return; const pf = ST.profile || {};
+  const open = t.faults.length ? `<div class="note info">כבר יש דיווח פתוח על המכשיר הזה (${esc(t.faults.map(f => f.no).join(', '))}). אם זו אותה תקלה, אין צורך לדווח שוב.</div>` : '';
+  openModal({ title: 'דיווח על תקלה במכשיר', color: '--c-repairs', body: `<p style="margin:0 0 10px"><b>${esc(t.name)}</b> <span class="muted">מק״ט <bdi dir="ltr">${esc(t.code || '—')}</bdi> · מס״ד <bdi dir="ltr">${esc(t.serial || '—')}</bdi> · מחסן <bdi dir="ltr">${esc(storeCode(t.storeId))}</bdi></span></p>${open}
+    <form id="qform" class="form" novalidate>
+     <div class="f full" data-f="sev"><label for="q-sev">מה מצב המכשיר <span class="req">*</span></label><select id="q-sev"><option value="">בחר…</option>${SEV_T.map(([k, l]) => `<option value="${k}">${l}</option>`).join('')}</select><span class="em" hidden></span></div>
+     <div class="f full" data-f="desc"><label for="q-desc">מה קרה <span class="req">*</span></label><textarea id="q-desc" placeholder="מה לא עובד, מתי זה התחיל, ואיזו הודעה מופיעה אם יש"></textarea><span class="em" hidden></span></div>
+     <div class="f" data-f="name"><label for="q-name">שם <span class="req">*</span></label><input id="q-name" value="${esc(pf.name || '')}" autocomplete="name"><span class="em" hidden></span></div>
+     <div class="f" data-f="phone"><label for="q-phone">טלפון <span class="req">*</span></label><input id="q-phone" type="tel" dir="ltr" value="${esc(pf.phone || '')}" autocomplete="tel"><span class="em" hidden></span></div>
+     <div class="f" data-f="email"><label for="q-email">מייל <span class="req">*</span></label><input id="q-email" type="email" dir="ltr" value="${esc(pf.email || '')}" autocomplete="email"><span class="em" hidden></span></div>
+    </form><div id="m-err"></div>`, foot: `<button class="btn primary" id="q-go">רישום הדיווח והכנת המייל</button><button class="btn" data-act="m-close">ביטול</button>` });
+  $('#q-go').onclick = async () => {
+    const v = { sev: $('#q-sev').value, desc: $('#q-desc').value.trim(), name: $('#q-name').value.trim(), phone: $('#q-phone').value.trim(), email: $('#q-email').value.trim() }; const errs = {};
+    if (!v.sev) errs.sev = 'בחר את מצב המכשיר.'; if (!v.desc) errs.desc = 'שדה חובה.'; if (!v.name) errs.name = 'שדה חובה.';
+    if (!v.phone) errs.phone = 'שדה חובה.'; else if (!/^[\d\s\-+()]{7,}$/.test(v.phone)) errs.phone = 'מספר הטלפון לא נראה תקין.';
+    if (!v.email) errs.email = 'שדה חובה.'; else if (!/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(v.email)) errs.email = 'כתובת המייל לא נראית תקינה.';
+    document.querySelectorAll('#qform .f').forEach(f => { const k = f.dataset.f, em = f.querySelector('.em'); if (!em) return; if (errs[k]) { f.classList.add('err'); em.textContent = errs[k]; em.hidden = false; } else { f.classList.remove('err'); em.hidden = true; } });
+    if (Object.keys(errs).length) return;
+    const b = $('#q-go'); b.disabled = true; b.textContent = 'רושם…';
+    const doc = { no: nextNo('req', 'B-'), uid: ST.myId || 'local', kind: 'fault', targetId: id, sev: v.sev, desc: v.desc, name: v.name, phone: v.phone, email: v.email, created: new Date().toISOString(), status: 'pending' };
+    try {
+      await Store.put('req', doc);
+      const p = Object.assign({}, ST.profile, { name: v.name, phone: v.phone, email: v.email }); const changed = !ST.profile || ST.profile.name !== v.name || ST.profile.phone !== v.phone || ST.profile.email !== v.email;
+      if (!ST.local && ST.myId && changed) ST.db.doc('data/users/' + ST.myId + '/profile').set(p).then(() => ST.profile = p).catch(() => { }); else ST.profile = p;
+      sentDialog(doc, t);
+    } catch (er) {
+      b.disabled = false; b.textContent = 'רישום הדיווח והכנת המייל';
+      if (er.code === 'invalid_argument') { ST.canReq = false; ST.reqWhy = 'view'; $('#m-err').innerHTML = `<div class="note bad">הדיווח לא נשמר: לחשבון שלך יש הרשאת צפייה בלבד. בקש מהמנהל הרשאת ״משתתף״ (Contributor).</div>`; schedule(); }
+      else $('#m-err').innerHTML = `<div class="note bad">${esc(er.message)}</div>`;
+    }
+  };
+}
 function sentDialog(doc, t) {
+  if (doc.kind === 'fault') {
+    const to = settings().mailTo;
+    const subj = `דיווח תקלה ${doc.no}: ${t.name} (${lbl(SEV_T, doc.sev)})`;
+    const text = [`שלום,`, ``, `אני מדווח/ת על תקלה במכשיר (דיווח ${doc.no}):`, ``, `מכשיר: ${t.name}`, `מק״ט: ${t.code || '—'}`, `מס״ד: ${t.serial || '—'}`, `מחסן: ${storeLabel(t.storeId)}`, `מצב: ${lbl(SEV_T, doc.sev)}`, ``, `מה קרה: ${doc.desc}`, ``, `${doc.name}`, `טלפון: ${doc.phone}`, `מייל: ${doc.email}`].join('\n');
+    openModal({ title: `דיווח ${doc.no} נרשם`, color: '--c-repairs', body: to ? `<div class="note ok">הדיווח נרשם במערכת. השלב הבא: לשלוח אותו במייל למנהל המעבדה.</div>${mailBlock(to, subj, text, 'שליחת הדיווח במייל למנהל')}`
+        : `<div class="note ok">הדיווח נרשם במערכת, והמנהל יראה אותו בדף הבקשות.</div><div class="note warn">מנהל המעבדה עוד לא הגדיר כתובת מייל. אפשר להעביר לו את ההודעה בדרך אחרת:</div><pre id="mail-body" style="white-space:pre-wrap;font-family:var(--font);background:var(--surface-2);border-radius:8px;padding:10px;margin:8px 0 0;font-size:13.5px">${esc(text)}</pre><div style="margin-top:8px"><button class="btn sm" data-act="copy" data-src="mail-body">העתקת ההודעה</button></div>`,
+      foot: `<button class="btn" data-act="m-close">סגירה</button><button class="btn" data-act="go-mine">להבקשות שלי</button>` });
+    return;
+  }
   const to = settings().mailTo;
   const subj = `${doc.kind === 'equip' ? 'בקשת השאלה' : 'בקשה לציוד מתכלה'} ${doc.no}: ${t.name}`;
   const text = [`שלום,`, ``, `${doc.kind === 'equip' ? 'אבקש להשאיל מכשיר מהמחסן' : 'אבקש לקבל ציוד מתכלה מהמחסן'} (בקשה ${doc.no}):`, ``,
@@ -1478,6 +1601,7 @@ async function loadSample() {
   const req = [
     { id: 'q1', no: 'B-001', email: 'maya.r@example.com', uid: 'sample', kind: 'item', targetId: 'i_CH101', qty: 2, name: 'מאיה רוזן', phone: '050-9990001', purpose: 'מעבדת סטודנטים ביום חמישי', created: new Date(Date.now() - 864e5).toISOString(), status: 'pending' },
     { id: 'q2', no: 'B-002', email: 'alon.m@example.com', uid: 'sample', kind: 'equip', targetId: 'e_EQ002', due: D0(5), name: 'אלון מזרחי', phone: '052-3334444', purpose: 'הכנת דילולים לניסוי אנזימים', created: new Date(Date.now() - 36e5).toISOString(), status: 'pending' },
+    { id: 'q4', no: 'B-004', email: 'dana.a@example.com', uid: 'sample', kind: 'fault', targetId: 'e_EQ006', sev: 'partial', desc: 'המסך מהבהב והקריאה קופצת בכמה מעלות', name: 'דנה אברהם', phone: '054-5551212', created: new Date(Date.now() - 2 * 36e5).toISOString(), status: 'pending' },
     { id: 'q3', no: 'B-003', email: 'uri.c@example.com', uid: 'sample', kind: 'item', targetId: 'i_RE301', qty: 2, name: 'אורי כהן', phone: '050-1234567', purpose: 'ניקוי', created: new Date(Date.now() - 5 * 864e5).toISOString(), status: 'rejected', reply: 'יש בקבוק פתוח בארון 3, השתמש בו' },
   ];
   const stores = [{ id: 's1', code: '1.1.7', name: 'מחסן מכשירים', notes: '' }, { id: 's2', code: '1.1.12', name: 'מחסן מתכלים', notes: '' }, { id: 's3', code: '2.0.3', name: 'חדר כימיקלים', notes: '' }];
@@ -1509,6 +1633,21 @@ function toast(msg, bad) {
 }
 
 /* ---------- events ---------- */
+function refreshPhotoField(k) {
+  const fd = FORMS.equip.fields.find(f => f.k === k); const inp = document.getElementById('f-' + k); const wrap = inp && inp.closest('.f'); if (!wrap) return;
+  const tmp = document.createElement('div'); tmp.innerHTML = fieldHtml(fd, inp.value); wrap.replaceWith(tmp.firstElementChild);
+}
+document.addEventListener('change', async e => {
+  const fi = e.target.closest('input[type=file][data-photo]'); if (!fi || !fi.files || !fi.files[0]) return;
+  const k = fi.dataset.photo; const box = fi.closest('.ph'); const imgBox = box.querySelector('.ph-img'); const lab = fi.closest('label');
+  imgBox.innerHTML = '<span>מעלה…</span>'; lab.classList.add('busy');
+  try {
+    const v = await storePhoto(fi.files[0]);
+    const inp = document.getElementById('f-' + k); if (!inp) { dropPhoto(v); return; }
+    if (modalState) { modalState.uploads = modalState.uploads || []; if (modalState.uploads.includes(inp.value)) { dropPhoto(inp.value); modalState.uploads = modalState.uploads.filter(x => x !== inp.value); } modalState.uploads.push(v); }
+    inp.value = v; refreshPhotoField(k);
+  } catch (er) { toast(er.message, true); refreshPhotoField(k); }
+});
 document.addEventListener('change', e => {
   const el = e.target;
   if (el.dataset.inp === 'use') { ST.useSel = el.value; try { localStorage.setItem('lab-use-sel', el.value); } catch (er) { } render(); return; }
@@ -1536,6 +1675,8 @@ document.addEventListener('click', async e => {
     case 'new': openForm(el.dataset.col); break;
     case 'edit': if (el.dataset.col === 'req') openReqView(id); else openForm(el.dataset.col, id); break;
     case 'm-close': closeModal(); break;
+    case 'photos': e.stopPropagation(); openPhotos(id); break;
+    case 'ph-clear': { const k = el.dataset.k; const inp = document.getElementById('f-' + k); if (modalState && modalState.uploads && modalState.uploads.includes(inp.value)) { dropPhoto(inp.value); modalState.uploads = modalState.uploads.filter(x => x !== inp.value); } inp.value = ''; refreshPhotoField(k); break; }
     case 'm-save': saveForm(); break;
     case 'm-del': deleteRecord(el); break;
     case 'mv-out': case 'mv-in': openForm('moves', null, { type: a === 'mv-out' ? 'out' : 'in', itemId: id, date: today() }, { titleNew: a === 'mv-out' ? 'משיכה מהמלאי' : 'החזרה למלאי' }); break;
@@ -1552,6 +1693,7 @@ document.addEventListener('click', async e => {
     case 'req-cancel': armDanger(el, 'לחץ שוב לביטול', async () => { const r = S.req.get(id); if (!r || r.status !== 'pending') { toast('הבקשה כבר טופלה', true); return; } try { await Store.put('req', Object.assign({}, r, { status: 'cancelled', decidedAt: new Date().toISOString() })); toast('הבקשה בוטלה'); } catch (er) { toast(er.message, true); } }); break;
     case 'ask-item': openAsk('item', id); break;
     case 'ask-equip': openAsk('equip', id); break;
+    case 'fault': openFault(id); break;
     case 'go-mine': closeModal(); ST.view = 'mine'; render(); break;
     case 'copy': { const src = document.getElementById(el.dataset.src); const txt = src ? src.textContent : ''; try { await navigator.clipboard.writeText(txt); toast('הועתק'); } catch (er) { const r = document.createRange(); r.selectNodeContents(src); const s = getSelection(); s.removeAllRanges(); s.addRange(r); toast('הטקסט מסומן. העתק אותו ידנית (Ctrl+C).'); } break; }
     case 'xl': EXPORT.xl(el.dataset.k); break;

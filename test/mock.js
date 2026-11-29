@@ -30,5 +30,8 @@
     profiles: async ids => Object.fromEntries([].concat(ids).map(i => [i, { id: i, name: { u_team: 'Team Member', u_owner: 'Owner' }[i] || '' }])) };
   window.__saved = [];
   const downloads = { save: async ({ filename, data }) => { const buf = new Uint8Array(await data.arrayBuffer()); let b = ''; for (let i = 0; i < buf.length; i += 8192) b += String.fromCharCode.apply(null, buf.subarray(i, i + 8192)); window.__saved.push(filename); if (window.__saveFile) await window.__saveFile(filename, btoa(b)); return { status: 'saved' }; } };
-  window.claude = { use: async n => ({ db, user, downloads }[n] || null) };
+  window.__assets = { up: [], del: [] };
+  const assets = role !== 'owner' ? null : { upload: async (blob, opt) => { const id = Array.from(crypto.getRandomValues(new Uint8Array(16))).map(b => b.toString(16).padStart(2, '0')).join(''); window.__assets.up.push({ id, type: (opt && opt.type) || blob.type, size: blob.size }); return { id, url: '/_blob/' + id, sizeBytes: blob.size, contentType: 'image/jpeg' }; },
+    delete: async id => { window.__assets.del.push(id); return { deleted: true }; }, list: async () => ({ assets: [], usage: {} }) };
+  window.claude = { use: async n => ({ db, user, downloads, assets }[n] || null) };
 })();

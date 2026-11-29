@@ -1,6 +1,6 @@
 # Elab_INV — ניהול מחסן המעבדה
 
-אפליקציית ווב בעברית (RTL) לניהול מחסני המעבדה: מכשירים (מק״ט, מס״ד, ייעוד הוראה/מחקר, זמין להשאלה או נשאר במקומו) וציוד מתכלה, בכמה מחסנים לפי קוד חדר (בניין.קומה.חדר). חברי צוות מבקשים להשאיל מכשיר או לקבל ציוד מתכלה; הבקשה נרשמת במערכת ונשלחת במייל למנהל המעבדה. סביב המחסן: השאלות, תיקונים, לוח החלפת סוללות, רשימת קניות, הזמנות ותנועות מלאי. יש מעבר בין נתוני דמה לנתוני אמת, וייצוא ל-Excel ול-PDF.
+אפליקציית ווב בעברית (RTL) לניהול מחסני המעבדה: מכשירים (מק״ט, מס״ד, ייעוד הוראה/מחקר, זמין להשאלה או נשאר במקומו, צילום מקדימה ומאחורה) וציוד מתכלה, בכמה מחסנים לפי קוד חדר (בניין.קומה.חדר). חברי צוות מבקשים להשאיל מכשיר או לקבל ציוד מתכלה; הם גם מדווחים על תקלה במכשיר, והמנהל פותח ממנה תיקון. כל בקשה ודיווח נרשמים במערכת ונשלחים במייל למנהל המעבדה. סביב המחסן: השאלות, תיקונים, לוח החלפת סוללות, רשימת קניות, הזמנות ותנועות מלאי. יש מעבר בין נתוני דמה לנתוני אמת, וייצוא ל-Excel ול-PDF.
 
 The app is a single HTML file published as a Claude artifact. It uses the artifact runtime's `db` (shared data), `user` (who is viewing) and `downloads` (saving exported files). Without `db` it runs in a local mode backed by `localStorage`.
 
@@ -46,8 +46,9 @@ The artifact is published from `dist/lab-manager.html` with these capabilities:
     { "path": "data/users/{self}", "write": "interact" }
   ] },
   "user": { "scopes": ["profile"] },
-  "downloads": true
+  "downloads": true,
+  "assets": {}
 }
 ```
 
-Only editors (the manager) write shared data. Contributors (team members) can write requests only, plus their own saved contact details. Demo data lives in the plain collections (`items`, `equip`, …) and real data in `real_*` collections; the shared `meta/settings` document holds the active mode and the settings.
+Device photos (front/back) are stored with `assets`; a device keeps only the asset id. Only editors (the manager) write shared data and upload photos. Contributors (team members) can write requests only, plus their own saved contact details. Demo data lives in the plain collections (`items`, `equip`, …) and real data in `real_*` collections; the shared `meta/settings` document holds the active mode and the settings.
